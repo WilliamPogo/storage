@@ -62,4 +62,21 @@ mkdir -p "$HOME/models/plate" "$HOME/models/mp"
 [ -f "$HOME/models/mp/blaze_face_short_range.tflite" ] || curl -sSfL -o "$HOME/models/mp/blaze_face_short_range.tflite" \
   https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/latest/blaze_face_short_range.tflite || true
 
+# 6. rea-video: breaks a reference video down shot by shot (cuts, text entrances, music, SFX).
+#    Its own venv: its installer would swap out the contrib OpenCV the plate tools need.
+REA_SRC="${REA_SRC:-$HOME/.local/share/rea-video/src}"
+REA_VENV="$HOME/.local/share/rea-video/venv"
+[ -d "$REA_SRC/.git" ] || git clone -q --depth 1 https://github.com/JuneYaooo/rea-video.git "$REA_SRC"
+if [ ! -x "$REA_VENV/bin/rea-video" ]; then
+  python3 -m venv "$REA_VENV"
+  "$REA_VENV/bin/python" -m pip install -q -e "$REA_SRC[ocr]"
+  if "$REA_VENV/bin/python" -m pip show opencv-python >/dev/null 2>&1; then
+    "$REA_VENV/bin/python" -m pip uninstall -y -q opencv-python
+    "$REA_VENV/bin/python" -m pip install -q --force-reinstall --no-deps "opencv-python-headless>=4.8,<5"
+  fi
+fi
+mkdir -p "$HOME/.local/bin" "$HOME/.claude/skills"
+ln -sfn "$REA_VENV/bin/rea-video" "$HOME/.local/bin/rea-video"
+ln -sfn "$REA_SRC/skills/rea-video" "$HOME/.claude/skills/rea-video"
+
 echo "tiktok-editor: ready"
