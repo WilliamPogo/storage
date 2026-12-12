@@ -88,6 +88,27 @@ def tonemap_if_hdr(path):
     return ""
 
 
+_BARS = {}
+
+
+def bars_crop(path, at):
+    """Crop filter that removes black letterbox/pillarbox bars baked into the source, or ''."""
+    key = (str(path), round(at))
+    if key not in _BARS:
+        log = subprocess.run(["ffmpeg", "-v", "info", "-ss", str(max(0, at)), "-i", str(path), "-t", "3", "-an",
+                              "-vf", "cropdetect=limit=24:round=2:reset=0", "-f", "null", "-"],
+                             capture_output=True, text=True).stderr
+        found = [m for m in log.split() if m.startswith("crop=")]
+        w, h = (int(v) for v in probe(path, "stream=width,height"))
+        crop = found[-1] if found else ""
+        if crop:
+            cw, ch = (int(v) for v in crop[5:].split(":")[:2])
+            if cw >= w - 4 and ch >= h - 4:  # no real bars
+                crop = ""
+        _BARS[key] = crop + "," if crop else ""
+    return _BARS[key]
+
+
 def main():
     proj = Path(sys.argv[1]).resolve()
     render = "--render" in sys.argv
@@ -126,7 +147,12 @@ def main():
             src = proj / c["file"]
             seg = work / f"seg_{i:02d}.mp4"
             speed = float(c.get("speed", 1.0))
-            vf = tonemap_if_hdr(src) + (f"setpts=PTS/{speed}," if speed != 1.0 else "") + grade_filter(cfg["look"], bw, bh)
+            # "zoom_in" > 1 crops into the shot; "focus" [x, y] (0..1) picks where, e.g. one character in a two-shot.
+            zi = float(c.get("zoom_in", 1.0))
+            fx, fy = c.get("focus", [0.5, 0.5])
+            crop = f"crop=iw/{zi}:ih/{zi}:(iw-iw/{zi})*{fx}:(ih-ih/{zi})*{fy}," if zi > 1.0 else ""
+            vf = (tonemap_if_hdr(src) + bars_crop(src, float(c.get("in", 0))) + (f"setpts=PTS/{speed}," if speed != 1.0 else "")
+                  + crop + grade_filter(cfg["look"], bw, bh))
             run(["ffmpeg", "-v", "error", "-y", "-ss", str(c.get("in", 0)), "-i", str(src), "-t", str(dur * speed),
                  "-an", "-vf", vf, "-t", str(dur), "-c:v", "libx264", "-preset", "medium", "-crf", "15", str(seg)])
             f.write(f"file '{seg.name}'\n")
@@ -197,7 +223,9 @@ def page(cfg, spans, total, bw, bh, bx, by, has_music, beat):
             for k, wid in enumerate(wids):
                 js.append(f'tl.to("#{wid}", {{ opacity: 0, filter: "blur(8px)", duration: 0.45, ease: "power1.in" }}, '
                           f'{max(float(times[k]) + 0.5, out_at + 0.05 * k):.3f});')
-            caps.append(f'<div id="{cid}" class="clip cap lyric" dir="{"rtl" if rtl else "ltr"}" data-start="{at:.3f}" '
+            # Long lines get a smaller size so they stay on one line; any wrap grows upward from the bottom.
+            size = 60 if len(text) <= 24 else max(44, int(60 * 24 / len(text)) + 6)
+            caps.append(f'<div id="{cid}" class="clip cap lyric" style="font-size: {size}px;" dir="{"rtl" if rtl else "ltr"}" data-start="{at:.3f}" '
                         f'data-duration="{dur:.3f}" data-track-index="2">{" ".join(spans_html)}</div>')
             continue
         lines = []
@@ -248,7 +276,7 @@ def page(cfg, spans, total, bw, bh, bx, by, has_music, beat):
                      color: transparent; text-shadow: none; filter: drop-shadow(0 6px 14px rgba(0,0,0,.5)); }}
       .w {{ display: inline-block; margin: 0 6px; padding: 0 0.06em; }}
       .line[dir="rtl"] {{ font-family: "CapHe", "Cap", sans-serif; font-style: normal; letter-spacing: 0; }}
-      .lyric {{ top: {by + int(bh * 0.80)}px; left: {bx + int(bw * 0.07)}px; width: {int(bw * 0.86)}px; font-family: "CapHe", "Cap", sans-serif;
+      .lyric {{ top: auto; bottom: {H - (by + int(bh * 0.92))}px; left: {bx + int(bw * 0.07)}px; width: {int(bw * 0.86)}px; font-family: "CapHe", "Cap", sans-serif;
                 font-weight: 800; font-size: 60px; line-height: 1.15; color: #fff; text-shadow: 0 2px 16px rgba(0,0,0,.55); }}
       .lyric .w {{ margin: 0 4px; }}
       .black {{ position: absolute; inset: 0; background: #000; }}

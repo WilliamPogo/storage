@@ -21,7 +21,8 @@ python3 build.py <project_dir> --render   # מייצא out/final.mp4 ו-out/fina
   "clips": [
     {"file": "clips/walle.mp4", "in": 63.0},              // in = מאיזו שנייה בקליפ
     {"file": "clips/bar.mp4", "in": 12.5, "beats": 8},    // קליפ ארוך יותר
-    {"file": "clips/rain.mp4", "in": 3.0, "speed": 0.5}   // הילוך איטי
+    {"file": "clips/rain.mp4", "in": 3.0, "speed": 0.5},  // הילוך איטי
+    {"file": "clips/walle.mp4", "in": 144.5, "zoom_in": 1.8, "focus": [0.1, 0.5]}  // קרוב על דמות אחת (focus: 0=שמאל, 1=ימין)
   ],
   "captions": [
     {"at": 2.0, "dur": 3.0, "text": "אני עוד זוכר את הלילה ההוא"},        // שורת שיר: שורה אחת רגועה בתחתית הקופסה
