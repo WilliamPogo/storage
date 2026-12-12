@@ -64,14 +64,14 @@ def beat_times(cfg, proj, need):
     return [i * step for i in range(int(need / step) + 3)], bpm, 0.0
 
 
-def grade_filter(look, bw, bh):
+def grade_filter(look, bw, bh, fx=0.5, fy=0.5):
     g = look
     noise = int(10 + 40 * g["grain"])
     lift = 0.02 + 0.14 * g["fade"]
     top = 1.0 - 0.10 * g["fade"]
     warm = g["warmth"]
     return (
-        f"scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},fps={FPS},"
+        f"scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh}:(iw-{bw})*{fx}:(ih-{bh})*{fy},fps={FPS},"
         f"eq=saturation={g['saturation']}:contrast=1.08:gamma=1.03,"
         f"curves=all='0/{lift:.3f} 0.5/0.48 1/{top:.3f}',"
         f"colorbalance=rs={0.06 * warm:.3f}:bs={-0.06 * warm:.3f}:rh={0.04 * warm:.3f}:bh={-0.03 * warm:.3f},"
@@ -103,7 +103,9 @@ def bars_crop(path, at):
         crop = found[-1] if found else ""
         if crop:
             cw, ch = (int(v) for v in crop[5:].split(":")[:2])
-            if cw >= w - 4 and ch >= h - 4:  # no real bars
+            cx, cy = (int(v) for v in crop[5:].split(":")[2:4])
+            centered = abs(cx - (w - cw) / 2) <= 8 and abs(cy - (h - ch) / 2) <= 8
+            if (cw >= w - 4 and ch >= h - 4) or cw * ch < 0.6 * w * h or not centered:  # no bars, or a dark scene
                 crop = ""
         _BARS[key] = crop + "," if crop else ""
     return _BARS[key]
@@ -137,27 +139,31 @@ def main():
     if preview:
         total = min(total, preview)
 
-    # Clips: trim, tone-map if HDR, fill the box, grade + grain.
-    lst = work / "list.txt"
-    with open(lst, "w") as f:
-        for i, (c, (a, b)) in enumerate(zip(cfg["clips"], spans)):
-            if a >= total:
-                break
-            dur = round(min(b, total) - a, 3)
-            src = proj / c["file"]
-            seg = work / f"seg_{i:02d}.mp4"
-            speed = float(c.get("speed", 1.0))
-            # "zoom_in" > 1 crops into the shot; "focus" [x, y] (0..1) picks where, e.g. one character in a two-shot.
-            zi = float(c.get("zoom_in", 1.0))
-            fx, fy = c.get("focus", [0.5, 0.5])
-            crop = f"crop=iw/{zi}:ih/{zi}:(iw-iw/{zi})*{fx}:(ih-ih/{zi})*{fy}," if zi > 1.0 else ""
-            vf = (tonemap_if_hdr(src) + bars_crop(src, float(c.get("in", 0))) + (f"setpts=PTS/{speed}," if speed != 1.0 else "")
-                  + crop + grade_filter(cfg["look"], bw, bh))
-            run(["ffmpeg", "-v", "error", "-y", "-ss", str(c.get("in", 0)), "-i", str(src), "-t", str(dur * speed),
-                 "-an", "-vf", vf, "-t", str(dur), "-c:v", "libx264", "-preset", "medium", "-crf", "15", str(seg)])
-            f.write(f"file '{seg.name}'\n")
-    run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy",
-         str(clip_dir / "assets" / "aroll.mp4")])
+    # Clips: trim, tone-map if HDR, fill the box, grade + grain. Each shot stays its own file, so it is its own
+    # clip on the Studio timeline (trim, move, swap) instead of one baked track.
+    shots_dir = clip_dir / "assets" / "shots"
+    shutil.rmtree(shots_dir, ignore_errors=True)
+    shots_dir.mkdir(parents=True)
+    for i, (c, (a, b)) in enumerate(zip(cfg["clips"], spans)):
+        if a >= total:
+            break
+        dur = round(min(b, total) - a, 3)
+        src = proj / c["file"]
+        speed = float(c.get("speed", 1.0))
+        # "zoom_in" > 1 crops into the shot; "focus" [x, y] (0..1) picks where, e.g. one character in a two-shot.
+        zi = float(c.get("zoom_in", 1.0))
+        fx, fy = c.get("focus", [0.5, 0.5])
+        crop = f"crop=iw/{zi}:ih/{zi}:(iw-iw/{zi})*{fx}:(ih-ih/{zi})*{fy}," if zi > 1.0 else ""
+        # Dark scenes can fool bar detection; "bars": false on a clip skips it.
+        bars = bars_crop(src, float(c.get("in", 0))) if c.get("bars", True) else ""
+        vf = (tonemap_if_hdr(src) + bars + (f"setpts=PTS/{speed}," if speed != 1.0 else "")
+              + crop + grade_filter(cfg["look"], bw, bh, *((0.5, 0.5) if zi > 1.0 else (fx, fy))) + ",setsar=1")
+        run(["ffmpeg", "-v", "error", "-y", "-ss", str(c.get("in", 0)), "-i", str(src), "-t", str(dur * speed),
+             "-an", "-vf", vf, "-t", str(dur), "-c:v", "libx264", "-preset", "medium", "-crf", "15",
+             "-movflags", "+faststart", str(shots_dir / f"shot_{i + 1:02d}.mp4")])
+    stale = clip_dir / "assets" / "aroll.mp4"
+    if stale.exists():
+        stale.unlink()
 
     # Music: from song_start, aligned so the first beat lands on the first cut.
     has_music = bool(cfg["song"])
@@ -193,12 +199,16 @@ def page(cfg, spans, total, bw, bh, bx, by, has_music, beat):
     radius = cfg["box"]["radius"]
     z = cfg["zoom"]
     js, caps = [], []
-    # A slow push on every clip, alternating in and out, so still shots keep breathing.
+    # A slow push on every shot, alternating in and out, so still shots keep breathing.
+    shots = []
     for i, (a, b) in enumerate(spans):
         if a >= total:
             break
+        d = min(b, total) - a
         frm, to = (1.0, 1.0 + z) if i % 2 == 0 else (1.0 + z, 1.0)
-        js.append(f'tl.fromTo("#push", {{ scale: {frm} }}, {{ scale: {to}, duration: {min(b, total) - a:.3f}, ease: "none", immediateRender: false }}, {a:.3f});')
+        shots.append(f'<div class="shot" id="shot{i + 1}"><video id="v{i + 1}" class="clip" src="assets/shots/shot_{i + 1:02d}.mp4" '
+                     f'muted playsinline data-start="{a:.3f}" data-duration="{d:.3f}" data-track-index="0"></video></div>')
+        js.append(f'tl.fromTo("#shot{i + 1}", {{ scale: {frm} }}, {{ scale: {to}, duration: {d:.3f}, ease: "none" }}, {a:.3f});')
     for ci, cap in enumerate(cfg["captions"]):
         at, dur = float(cap["at"]), float(cap.get("dur", 2.5))
         if at >= total:
@@ -265,8 +275,8 @@ def page(cfg, spans, total, bw, bh, bx, by, has_music, beat):
       html, body {{ width: {W}px; height: {H}px; overflow: hidden; background: #000; }}
       #root {{ position: absolute; inset: 0; background: #000; }}
       #box {{ position: absolute; left: {bx}px; top: {by}px; width: {bw}px; height: {bh}px; border-radius: {radius}px; overflow: hidden; clip-path: inset(0 round {radius}px); isolation: isolate; background: #000; }}
-      #push {{ position: absolute; inset: 0; }}
-      #aroll {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }}
+      .shot {{ position: absolute; inset: 0; }}
+      .shot video {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }}
       .cap {{ position: absolute; left: {bx}px; width: {bw}px; top: {by + int(bh * 0.52)}px; text-align: center; overflow: visible; }}
       .line {{ font-family: "Cap", "CapHe", sans-serif; font-style: italic; color: #fff; line-height: 0.86; letter-spacing: -0.01em;
                text-shadow: 0 4px 18px rgba(0,0,0,.55); }}
@@ -284,9 +294,9 @@ def page(cfg, spans, total, bw, bh, bx, by, has_music, beat):
   </head>
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-duration="{total:.3f}" data-width="{W}" data-height="{H}">
-      <div id="box"><div id="push">
-        <video id="aroll" class="clip" src="assets/aroll.mp4" muted playsinline data-start="0" data-duration="{total:.3f}" data-track-index="0"></video>
-      </div></div>
+      <div id="box">
+        {"".join(shots)}
+      </div>
       {"".join(caps)}
       <div id="fadein" class="clip black" data-start="0" data-duration="{cfg['fade_in']:.3f}" data-track-index="6"></div>
       <div id="fadeout" class="clip black" data-start="{max(0, total - cfg['fade_out']):.3f}" data-duration="{cfg['fade_out']:.3f}" data-track-index="6"></div>
