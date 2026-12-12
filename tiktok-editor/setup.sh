@@ -41,11 +41,12 @@ fi
 # 4. GSAP and Hebrew fonts, vendored locally: cdn.jsdelivr.net is blocked here.
 #    Copy vendor/ into each video project and reference vendor/gsap.min.js.
 here="$(cd "$(dirname "$0")" && pwd)"
-if [ ! -f "$here/vendor/gsap.min.js" ]; then
-  (cd "$here" && npm install --silent --no-save gsap@3.14.2 @fontsource/rubik @fontsource/heebo @fontsource/secular-one)
+if [ ! -f "$here/vendor/fonts/inter-tight-latin-900-italic.woff2" ]; then
+  (cd "$here" && npm install --silent --no-save gsap@3.14.2 @fontsource/rubik @fontsource/heebo @fontsource/secular-one @fontsource/inter-tight)
   mkdir -p "$here/vendor/fonts"
   cp "$here/node_modules/gsap/dist/gsap.min.js" "$here/vendor/"
   cp "$here"/node_modules/@fontsource/{rubik,heebo,secular-one}/files/*-hebrew-*-normal.woff2 "$here/vendor/fonts/"
+  cp "$here"/node_modules/@fontsource/inter-tight/files/inter-tight-latin-{800,900}-italic.woff2 "$here/vendor/fonts/"
 fi
 
 # 5. Plate blurring and caption placement: detection, tracking, Drive downloads.
