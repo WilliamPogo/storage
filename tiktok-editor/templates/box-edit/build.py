@@ -234,7 +234,7 @@ def page(cfg, spans, total, bw, bh, bx, by, has_music, beat):
                 js.append(f'tl.to("#{wid}", {{ opacity: 0, filter: "blur(8px)", duration: 0.45, ease: "power1.in" }}, '
                           f'{max(float(times[k]) + 0.5, out_at + 0.05 * k):.3f});')
             # Long lines get a smaller size so they stay on one line; any wrap grows upward from the bottom.
-            size = 60 if len(text) <= 24 else max(44, int(60 * 24 / len(text)) + 6)
+            size = 60 if len(text) <= 22 else max(40, int(60 * 22 / len(text)))
             caps.append(f'<div id="{cid}" class="clip cap lyric" style="font-size: {size}px;" dir="{"rtl" if rtl else "ltr"}" data-start="{at:.3f}" '
                         f'data-duration="{dur:.3f}" data-track-index="2">{" ".join(spans_html)}</div>')
             continue
@@ -286,7 +286,7 @@ def page(cfg, spans, total, bw, bh, bx, by, has_music, beat):
                      color: transparent; text-shadow: none; filter: drop-shadow(0 6px 14px rgba(0,0,0,.5)); }}
       .w {{ display: inline-block; margin: 0 6px; padding: 0 0.06em; }}
       .line[dir="rtl"] {{ font-family: "CapHe", "Cap", sans-serif; font-style: normal; letter-spacing: 0; }}
-      .lyric {{ top: auto; bottom: {H - (by + int(bh * 0.92))}px; left: {bx + int(bw * 0.07)}px; width: {int(bw * 0.86)}px; font-family: "CapHe", "Cap", sans-serif;
+      .lyric {{ top: auto; bottom: {H - (by + int(bh * 0.92))}px; left: {bx + int(bw * 0.04)}px; width: {int(bw * 0.92)}px; white-space: nowrap; font-family: "CapHe", "Cap", sans-serif;
                 font-weight: 800; font-size: 60px; line-height: 1.15; color: #fff; text-shadow: 0 2px 16px rgba(0,0,0,.55); }}
       .lyric .w {{ margin: 0 4px; }}
       .black {{ position: absolute; inset: 0; background: #000; }}
