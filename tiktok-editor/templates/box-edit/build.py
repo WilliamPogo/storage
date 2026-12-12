@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 VENDOR = HERE.parent.parent / "vendor"
 W, H, FPS = 1080, 1920, 30
+LYRIC_OPACITY = 0.9  # lyrics stay a touch see-through so they sit in the picture
 
 DEFAULTS = {
     "song": None, "song_start": 0.0, "bpm": None, "cut_every_beats": 4,
@@ -145,7 +146,7 @@ def main():
     for name in ("inter-tight-latin-900-italic.woff2", "inter-tight-latin-800-italic.woff2", "rubik-hebrew-900-normal.woff2",
                  "rubik-hebrew-700-normal.woff2"):
         shutil.copy(VENDOR / "fonts" / name, clip_dir / "assets" / "fonts")
-    (clip_dir / "index.html").write_text(page(cfg, spans, total, bw, bh, bx, by, has_music), encoding="utf-8")
+    (clip_dir / "index.html").write_text(page(cfg, spans, total, bw, bh, bx, by, has_music, 60.0 / bpm), encoding="utf-8")
     for name in ("hyperframes.json", "meta.json", "package.json"):
         if not (clip_dir / name).exists():
             (clip_dir / name).write_text(TEMPLATE_FILES[name], encoding="utf-8")
@@ -162,7 +163,7 @@ def main():
         print(f"rendered {out / 'final.mp4'}")
 
 
-def page(cfg, spans, total, bw, bh, bx, by, has_music):
+def page(cfg, spans, total, bw, bh, bx, by, has_music, beat):
     radius = cfg["box"]["radius"]
     z = cfg["zoom"]
     js, caps = [], []
@@ -176,11 +177,34 @@ def page(cfg, spans, total, bw, bh, bx, by, has_music):
         at, dur = float(cap["at"]), float(cap.get("dur", 2.5))
         if at >= total:
             continue
-        lines, wids = [], []
+        cid = f"cap{ci}"
+        wids = []
+        if "text" in cap:
+            # Lyric line: one calm line along the bottom of the box. Words arrive one after another on the
+            # song's timing, out of a soft blur, slightly see-through; the line dissolves back into blur.
+            text = cap["text"]
+            rtl = any("\u0590" <= ch <= "\u05ff" for ch in text)
+            words = text.split()
+            times = cap.get("times") or [at + min(beat / 2, dur * 0.6 / max(1, len(words))) * k for k in range(len(words))]
+            spans_html = []
+            for k, w in enumerate(words):
+                wid = f"c{ci}w{k}"
+                wids.append(wid)
+                spans_html.append(f'<span id="{wid}" class="w">{w}</span>')
+                js.append(f'tl.fromTo("#{wid}", {{ opacity: 0, y: 10, filter: "blur(10px)" }}, '
+                          f'{{ opacity: {LYRIC_OPACITY}, y: 0, filter: "blur(0px)", duration: 0.5, ease: "power2.out" }}, {float(times[k]):.3f});')
+            out_at = at + dur - 0.45 - 0.05 * (len(wids) - 1)
+            for k, wid in enumerate(wids):
+                js.append(f'tl.to("#{wid}", {{ opacity: 0, filter: "blur(8px)", duration: 0.45, ease: "power1.in" }}, '
+                          f'{max(float(times[k]) + 0.5, out_at + 0.05 * k):.3f});')
+            caps.append(f'<div id="{cid}" class="clip cap lyric" dir="{"rtl" if rtl else "ltr"}" data-start="{at:.3f}" '
+                        f'data-duration="{dur:.3f}" data-track-index="2">{" ".join(spans_html)}</div>')
+            continue
+        lines = []
         for li, line in enumerate(cap["lines"]):
             big = line.startswith("*") and line.endswith("*")
             text = line.strip("*")
-            rtl = any("֐" <= ch <= "׿" for ch in text)
+            rtl = any("\u0590" <= ch <= "\u05ff" for ch in text)
             words = []
             for w in text.split():
                 wid = f"c{ci}w{len(wids)}"
@@ -195,7 +219,6 @@ def page(cfg, spans, total, bw, bh, bx, by, has_music):
                       f'{{ opacity: 1, scale: 1, filter: "blur(0px)", duration: {inn}, ease: "power2.out" }}, {at + stagger * k:.3f});')
             js.append(f'tl.to("#{wid}", {{ opacity: 0, scale: 0.97, filter: "blur(12px)", duration: {out}, ease: "power2.in" }}, '
                       f'{max(at + stagger * k + inn, out_at + stagger * k):.3f});')
-        cid = f"cap{ci}"
         caps.append(f'<div id="{cid}" class="clip cap" data-start="{at:.3f}" data-duration="{dur:.3f}" data-track-index="2">{"".join(lines)}</div>')
     music = (f'<audio id="music" class="clip" src="assets/music.wav" data-start="0" data-duration="{total:.3f}" '
              f'data-track-index="5" data-volume="1"></audio>') if has_music else ""
@@ -225,6 +248,9 @@ def page(cfg, spans, total, bw, bh, bx, by, has_music):
                      color: transparent; text-shadow: none; filter: drop-shadow(0 6px 14px rgba(0,0,0,.5)); }}
       .w {{ display: inline-block; margin: 0 6px; padding: 0 0.06em; }}
       .line[dir="rtl"] {{ font-family: "CapHe", "Cap", sans-serif; font-style: normal; letter-spacing: 0; }}
+      .lyric {{ top: {by + int(bh * 0.80)}px; left: {bx + int(bw * 0.07)}px; width: {int(bw * 0.86)}px; font-family: "CapHe", "Cap", sans-serif;
+                font-weight: 800; font-size: 60px; line-height: 1.15; color: #fff; text-shadow: 0 2px 16px rgba(0,0,0,.55); }}
+      .lyric .w {{ margin: 0 4px; }}
       .black {{ position: absolute; inset: 0; background: #000; }}
     </style>
   </head>
