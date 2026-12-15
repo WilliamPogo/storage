@@ -86,3 +86,7 @@
 - **טעימות דובי דובאי** (55→59 שניות, אנכי): קטעים אייקוניים מ-7:40 דקות, כתוביות קופצות, הוק פלאש-פורוורד, הצגת כל טעם לפני התגובה, מנצח בסוף. תיקונים שביקש: פחות זום, כתוביות לא על פנים/ידיים, הוק חזק, סוף לא חתוך.
 - **נסיעת לילה + פוסטר** (19 שניות): הילוך איטי, צבע קולנועי, מוזיקה אפית, קפיאה עם פוסטר בצבע ושאר העולם בשחור-לבן, מסגרת זהב, ברק. בלי טקסט. טשטוש רק ללוחיות הצהובות.
 - **השראה**: פרסומת Lychee (מהמדריך של Evo Motion) — אהב את כניסות הטקסט המדויקות (סעיף 3).
+
+## Wedding / projector videos
+See `templates/wedding/README.md`: 16:9 1920x1080 by default, confirm the hall's projector first, play the
+projector test card there, keep text inside the 10% safe area. Couple photos and names never go in this repo.
