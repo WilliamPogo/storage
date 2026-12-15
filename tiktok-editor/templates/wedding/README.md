@@ -27,3 +27,13 @@ don't set the hall volume by them.
 Engines: Higgsfield (claude.ai connector, mcp.higgsfield.ai, OAuth; Soul ID for consistent characters; routes to
 Kling / Veo / Seedance), or HeyGen through HyperFrames media-use (nano-banana-2.1 stills with references,
 heygen-video-1). Keep photos of the couple out of this public repo.
+
+## Engine notes (Dec 2026 research)
+- Seedance 2.0/2.5 refuse reference images with real human faces (ByteDance inference layer, applies on every
+  host). Stylized character sheets (animated look) are the normal route anyway; don't try to sneak real faces past
+  a filter. Kling 3.0 is the alternative for cross-shot consistency.
+- MiniMax H3: open weights for ComfyUI (Comfy-Org/MiniMax-H3), ~768p, up to ~15 s, native stereo audio, local =
+  no per-clip cost and no hosted filter, but needs a strong GPU (this cloud box has none; a Mac is unverified)
+  and commercial use of outputs needs a MiniMax licence.
+- Cheapest good order: stills first (cheap), a free HyperFrames animatic from stills + music, then pay for video
+  only on approved shots.
