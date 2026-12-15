@@ -37,3 +37,8 @@ heygen-video-1). Keep photos of the couple out of this public repo.
   and commercial use of outputs needs a MiniMax licence.
 - Cheapest good order: stills first (cheap), a free HyperFrames animatic from stills + music, then pay for video
   only on approved shots.
+
+## Higgsfield prices seen (Dec 2026 quotes, credits)
+- 5 s video, 16:9: Seedance 2.5 1080p 80 · 720p 35 · 480p draft 15 · MiniMax H3 (2K) 10.
+- Images: Seedream 5.5 2K 1.5 · Nano Banana Pro 2K 2.
+- So test H3 against Seedance on the same approved keyframe before choosing the engine for the whole film.
